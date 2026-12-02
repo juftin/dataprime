@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Your Payments</title>
+    <style>
+      .r-150rngu {
+        -webkit-overflow-scrolling: touch;
+      }
+      .r-11yh6sk {
+        overflow-x: hidden;
+      }
+      .r-1rnoaur {
+        overflow-y: auto;
+      }
+      .r-zh076v {
+        height: 100vh;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="a-page">
+      <!-- Navbar with unrelated Rufus "Load more" button (decoy) -->
+      <header id="navbar-main">
+        <div id="rufus-load-more-history-button">
+          <span class="a-button a-button-toggle system-pill" id="a-autoid-0">
+            <span class="a-button-inner">
+              <button
+                class="a-button-text a-text-center"
+                type="button"
+                id="a-autoid-0-announce"
+              >
+                <span class="a-color-link">Load more</span>
+              </button>
+            </span>
+          </span>
+        </div>
+      </header>
+
+      <!-- PITFALL #1: Earlier #__next root containing horizontal tablist with .r-150rngu -->
+      <div id="payment-tabs-header">
+        <div id="__next">
+          <div
+            class="css-g5y9jx r-150rngu"
+            data-testid="tablist"
+            role="tablist"
+          >
+            <a role="tab" href="/cpe/yourpayments/wallet">Wallet</a>
+            <a role="tab" href="/cpe/yourpayments/transactions">Transactions</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main transactions widget with its own #__next root -->
+      <div class="a-row amazonPayWalletWidgetRow">
+        <div class="a-container payWalletContentContainer">
+          <div id="portalWidgetSection" class="a-section">
+            <div id="cpefront-mpo-widget">
+              <div id="__next">
+                <div class="css-g5y9jx" data-testid="LoadingViewFacadeTestID">
+                  <div class="css-g5y9jx r-zh076v r-sa2ff0 r-is05cd">
+                    <div class="css-g5y9jx r-13awgt0">
+                      <div
+                        class="css-g5y9jx r-150rngu r-eqz5dr r-16y2uox r-1wbh5a2 r-11yh6sk r-1rnoaur r-agouwx"
+                        data-fixture="transactions-scrollview"
+                      >
+                        <div
+                          class="css-g5y9jx r-14lw9ot r-k8qxaj r-gu0qjt r-85oauj r-1knelpx"
+                          data-fixture="transactions-list"
+                        >
+                          <!-- Card 0: Pending Charge -->
+                          <div class="css-g5y9jx">
+                            <a
+                              href="#"
+                              role="link"
+                              tabindex="0"
+                              class="css-g5y9jx r-1loqt21 r-1otgn73"
+                              data-testid="transaction-link"
+                            >
+                              <div class="css-g5y9jx">
+                                <div
+                                  class="css-g5y9jx"
+                                  data-testid="transaction-link-content-wrapper-outline"
+                                >
+                                  <div
+                                    class="css-g5y9jx"
+                                    data-testid="transaction-link-content-wrapper"
+                                  >
+                                    <div class="css-g5y9jx">
+                                      <div dir="auto" class="css-146c3p1">
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >Dec 02, 2026</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >·</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >AMZN Mktp US</span
+                                        >
+                                      </div>
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="method-details-text-wrapper"
+                                      >
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-name"
+                                          >Visa</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-prefix"
+                                          >••••</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-number"
+                                          >4242</span
+                                        >
+                                      </div>
+                                      <div class="css-g5y9jx">
+                                        <div
+                                          dir="auto"
+                                          class="css-146c3p1"
+                                          data-testid="text"
+                                        >
+                                          Order #112-1111111-1111111
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div class="css-g5y9jx">
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="text"
+                                      >
+                                        -$55.20
+                                      </div>
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="text"
+                                      >
+                                        Pending
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </a>
+                          </div>
+
+                          <!-- Card 1: Refund -->
+                          <div class="css-g5y9jx">
+                            <a
+                              href="#"
+                              role="link"
+                              tabindex="0"
+                              class="css-g5y9jx r-1loqt21 r-1otgn73"
+                              data-testid="transaction-link"
+                            >
+                              <div class="css-g5y9jx">
+                                <div
+                                  class="css-g5y9jx"
+                                  data-testid="transaction-link-content-wrapper-outline"
+                                >
+                                  <div
+                                    class="css-g5y9jx"
+                                    data-testid="transaction-link-content-wrapper"
+                                  >
+                                    <div class="css-g5y9jx">
+                                      <div dir="auto" class="css-146c3p1">
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >Dec 01, 2026</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >·</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >Amazon.com</span
+                                        >
+                                      </div>
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="method-details-text-wrapper"
+                                      >
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-name"
+                                          >Visa</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-prefix"
+                                          >••••</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-number"
+                                          >4242</span
+                                        >
+                                      </div>
+                                      <div class="css-g5y9jx">
+                                        <div
+                                          dir="auto"
+                                          class="css-146c3p1"
+                                          data-testid="text"
+                                        >
+                                          Order #112-2222222-2222222
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div class="css-g5y9jx">
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="text"
+                                      >
+                                        +$17.56
+                                      </div>
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="text"
+                                      >
+                                        Refunded
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </a>
+                          </div>
+
+                          <!-- Card 2: Whole Foods Market (Grocery UFF routing) -->
+                          <div class="css-g5y9jx">
+                            <a
+                              href="#"
+                              role="link"
+                              tabindex="0"
+                              class="css-g5y9jx r-1loqt21 r-1otgn73"
+                              data-testid="transaction-link"
+                            >
+                              <div class="css-g5y9jx">
+                                <div
+                                  class="css-g5y9jx"
+                                  data-testid="transaction-link-content-wrapper-outline"
+                                >
+                                  <div
+                                    class="css-g5y9jx"
+                                    data-testid="transaction-link-content-wrapper"
+                                  >
+                                    <div class="css-g5y9jx">
+                                      <div dir="auto" class="css-146c3p1">
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >Nov 29, 2026</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >·</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >Whole Foods Market</span
+                                        >
+                                      </div>
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="method-details-text-wrapper"
+                                      >
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-name"
+                                          >MasterCard</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-prefix"
+                                          >••••</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-number"
+                                          >8899</span
+                                        >
+                                      </div>
+                                      <div class="css-g5y9jx">
+                                        <div
+                                          dir="auto"
+                                          class="css-146c3p1"
+                                          data-testid="text"
+                                        >
+                                          Order #112-3333333-3333333
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div class="css-g5y9jx">
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="text"
+                                      >
+                                        -$64.12
+                                      </div>
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="text"
+                                      >
+                                        Charged
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </a>
+                          </div>
+
+                          <!-- Card 3: Digital Subscription (D01- prefix) -->
+                          <div class="css-g5y9jx">
+                            <a
+                              href="#"
+                              role="link"
+                              tabindex="0"
+                              class="css-g5y9jx r-1loqt21 r-1otgn73"
+                              data-testid="transaction-link"
+                            >
+                              <div class="css-g5y9jx">
+                                <div
+                                  class="css-g5y9jx"
+                                  data-testid="transaction-link-content-wrapper-outline"
+                                >
+                                  <div
+                                    class="css-g5y9jx"
+                                    data-testid="transaction-link-content-wrapper"
+                                  >
+                                    <div class="css-g5y9jx">
+                                      <div dir="auto" class="css-146c3p1">
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >Nov 28, 2026</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >·</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="text"
+                                          >D01-4444444-4444444</span
+                                        >
+                                      </div>
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="method-details-text-wrapper"
+                                      >
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-name"
+                                          >Visa</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-prefix"
+                                          >••••</span
+                                        >
+                                        <div
+                                          class="css-g5y9jx"
+                                          style="
+                                            display: inline-flex;
+                                            width: 4px;
+                                          "
+                                        ></div>
+                                        <span
+                                          class="css-1jxf684"
+                                          data-testid="method-details-number"
+                                          >4242</span
+                                        >
+                                      </div>
+                                      <div class="css-g5y9jx">
+                                        <div
+                                          dir="auto"
+                                          class="css-146c3p1"
+                                          data-testid="text"
+                                        >
+                                          Order #D01-4444444-4444444
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div class="css-g5y9jx">
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="text"
+                                      >
+                                        -$9.99
+                                      </div>
+                                      <div
+                                        dir="auto"
+                                        class="css-146c3p1"
+                                        data-testid="text"
+                                      >
+                                        Charged
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

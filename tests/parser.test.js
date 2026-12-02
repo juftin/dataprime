@@ -31,7 +31,7 @@ globalThis.chrome = {
   },
 };
 
-const test = require("node:test");
+const { test } = require("bun:test");
 const assert = require("node:assert");
 const {
   scrapingState,
@@ -42,6 +42,9 @@ const {
   isElementVisible,
   findPreviousButton,
   findNextButton,
+  findScrollContainer,
+  triggerInfiniteScroll,
+  pollForScrollUpdate,
   parseOrderSummary,
   updateTabTitle,
 } = require("../content.js");
@@ -979,6 +982,297 @@ test("23. updateTabTitle() - Dynamic tab title formatting", () => {
     globalThis.document.title,
     "[DataPrime: Done] 2 txns | 2026-02-10 to 2026-03-12",
   );
+
+  // Clean up
+  if (originalDocument) {
+    globalThis.document = originalDocument;
+  } else {
+    delete globalThis.document;
+  }
+});
+
+test("24. parseTransactionElement() - Next.js / React Native Web transaction card parsing", () => {
+  resetScrapingState();
+
+  const mockText = `
+    Nov 08, 2026·Amazon.com
+    Visa••••4242
+    Order #112-1234567-8901234
+    -$38.62
+    Pending
+  `;
+
+  const mockEl = {
+    innerText: mockText,
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+  };
+
+  const parsed = parseTransactionElement(mockEl, 0);
+
+  assert.ok(parsed);
+  assert.strictEqual(parsed.orderId, "112-1234567-8901234");
+  assert.strictEqual(parsed.date, "2026-11-08");
+  assert.strictEqual(parsed.paymentAmount, 38.62);
+  assert.strictEqual(parsed.paymentMethod, "Visa (*4242)");
+  assert.strictEqual(
+    parsed.description,
+    "Amazon.com (Order #112-1234567-8901234)",
+  );
+  assert.strictEqual(parsed.id, "112-1234567-8901234-2026-11-08-38.62-0");
+  assert.strictEqual(
+    parsed.orderDetailsUrl,
+    "https://www.amazon.com/gp/your-account/order-details?orderID=112-1234567-8901234",
+  );
+});
+
+test("25. findScrollContainer() - React Native Web ScrollView detection skips header tablist", () => {
+  const originalDocument = globalThis.document;
+  const originalGetComputedStyle = globalThis.window.getComputedStyle;
+
+  const mockTablist = {
+    tagName: "DIV",
+    className: "css-g5y9jx r-150rngu",
+    offsetWidth: 903,
+    offsetHeight: 54,
+    scrollHeight: 54,
+    clientHeight: 54,
+    getAttribute(attr) {
+      return attr === "data-testid" || attr === "role" ? "tablist" : null;
+    },
+    getClientRects() {
+      return [{}];
+    },
+    classList: {
+      contains(cls) {
+        return cls === "r-150rngu";
+      },
+    },
+  };
+
+  const mockScrollView = {
+    tagName: "DIV",
+    className:
+      "css-g5y9jx r-150rngu r-eqz5dr r-16y2uox r-1wbh5a2 r-11yh6sk r-1rnoaur r-agouwx",
+    offsetWidth: 887,
+    offsetHeight: 916,
+    scrollTop: 0,
+    scrollHeight: 1620,
+    clientHeight: 916,
+    getAttribute() {
+      return null;
+    },
+    getClientRects() {
+      return [{}];
+    },
+    classList: {
+      contains(cls) {
+        return ["r-150rngu", "r-11yh6sk", "r-1rnoaur"].includes(cls);
+      },
+    },
+    parentElement: null,
+  };
+
+  const mockListContent = {
+    tagName: "DIV",
+    className: "css-g5y9jx r-14lw9ot",
+    scrollHeight: 1620,
+    clientHeight: 1620,
+    getAttribute() {
+      return null;
+    },
+    classList: {
+      contains() {
+        return false;
+      },
+    },
+    parentElement: mockScrollView,
+  };
+
+  const mockTxCard = {
+    tagName: "A",
+    parentElement: mockListContent,
+  };
+
+  globalThis.window.getComputedStyle = (el) => ({
+    overflowY: el === mockScrollView ? "auto" : "visible",
+  });
+
+  // Case A: Walks up from [data-testid="transaction-link"] to find the real ScrollView
+  globalThis.document = {
+    body: {},
+    documentElement: {},
+    querySelector(selector) {
+      if (selector.includes('data-testid="transaction-link"')) {
+        return mockTxCard;
+      }
+      return mockTablist;
+    },
+    querySelectorAll() {
+      return [mockTablist, mockScrollView];
+    },
+  };
+
+  assert.strictEqual(findScrollContainer(), mockScrollView);
+
+  // Case B: Scoped fallback skips tablist when no transaction card is queried
+  globalThis.document = {
+    body: {},
+    documentElement: {},
+    querySelector() {
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector.includes("r-1rnoaur") || selector.includes("r-150rngu")) {
+        return [mockTablist, mockScrollView];
+      }
+      return [];
+    },
+  };
+
+  assert.strictEqual(findScrollContainer(), mockScrollView);
+
+  // Clean up
+  if (originalDocument) {
+    globalThis.document = originalDocument;
+  } else {
+    delete globalThis.document;
+  }
+  if (originalGetComputedStyle) {
+    globalThis.window.getComputedStyle = originalGetComputedStyle;
+  } else {
+    delete globalThis.window.getComputedStyle;
+  }
+});
+
+test("26. parseTransactionElement() - Live RNW newline-spaced cards (charge, refund, Whole Foods)", () => {
+  resetScrapingState();
+
+  // Case A: Charge with newline spacers around "·" and "••••"
+  const chargeEl = {
+    innerText:
+      "Dec 02, 2026\n·\nAMZN Mktp US\nVisa\n••••\n4242\nOrder #112-2345678-9012345\n-$55.20\nPending",
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+  };
+  const charge = parseTransactionElement(chargeEl, 0);
+  assert.ok(charge);
+  assert.strictEqual(charge.date, "2026-12-02");
+  assert.strictEqual(charge.paymentAmount, 55.2);
+  assert.strictEqual(charge.paymentMethod, "Visa (*4242)");
+  assert.strictEqual(
+    charge.description,
+    "AMZN Mktp US (Order #112-2345678-9012345)",
+  );
+
+  // Case B: Refund card with "+$17.56" and "Refunded"
+  const refundEl = {
+    innerText:
+      "Nov 23, 2026\n·\nAmazon.com\nVisa\n••••\n4242\nOrder #112-3456789-0123456\n+$17.56\nRefunded",
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+  };
+  const refund = parseTransactionElement(refundEl, 1);
+  assert.ok(refund);
+  assert.strictEqual(refund.date, "2026-11-23");
+  assert.strictEqual(refund.paymentAmount, -17.56);
+  assert.strictEqual(refund.paymentMethod, "Visa (*4242)");
+  assert.ok(refund.id.endsWith("-R"));
+
+  // Case C: Non-"Amazon" merchant (Whole Foods Market) extracted via standalone "·" triggers grocery URL rewrite
+  const groceryEl = {
+    innerText:
+      "Nov 15, 2026\n·\nWhole Foods Market\nVisa\n••••\n4242\nOrder #112-9999999-1234567\n-$64.12\nCharged",
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+  };
+  const grocery = parseTransactionElement(groceryEl, 2);
+  assert.ok(grocery);
+  assert.strictEqual(
+    grocery.description,
+    "Whole Foods Market (Order #112-9999999-1234567)",
+  );
+  assert.ok(
+    grocery.orderDetailsUrl.includes("/uff/your-account/order-details"),
+  );
+  assert.ok(grocery.orderDetailsUrl.includes("page=itemmod"));
+});
+
+test("27. triggerInfiniteScroll() & pollForScrollUpdate() - Infinite scroll batch detection", async () => {
+  const originalDocument = globalThis.document;
+
+  let scrollEvents = 0;
+  let scrolledIntoView = false;
+  let renderedCount = 20;
+
+  const mockScrollView = {
+    scrollTop: 0,
+    scrollHeight: 1620,
+    dispatchEvent() {
+      scrollEvents++;
+    },
+  };
+
+  const makeCards = (count) =>
+    Array.from({ length: count }, (_, idx) => ({
+      index: idx,
+      scrollIntoView() {
+        scrolledIntoView = true;
+      },
+    }));
+
+  globalThis.document = {
+    body: { appendChild() {} },
+    createElement() {
+      return {
+        id: "",
+        style: {},
+        appendChild() {},
+        addEventListener() {},
+        remove() {},
+        innerHTML: "",
+        innerText: "",
+        querySelector() {
+          return null;
+        },
+        querySelectorAll() {
+          return [];
+        },
+      };
+    },
+    querySelectorAll() {
+      return makeCards(renderedCount);
+    },
+  };
+
+  triggerInfiniteScroll(mockScrollView);
+  assert.strictEqual(mockScrollView.scrollTop, 1620);
+  assert.strictEqual(scrollEvents, 1);
+  assert.strictEqual(scrolledIntoView, true);
+
+  // Simulate async batch arriving after 200ms (20 -> 40)
+  setTimeout(() => {
+    renderedCount = 40;
+  }, 200);
+
+  const loaded = await pollForScrollUpdate(20, mockScrollView, 2000);
+  assert.strictEqual(loaded, true);
 
   // Clean up
   if (originalDocument) {

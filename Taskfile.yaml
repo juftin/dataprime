@@ -44,10 +44,10 @@ tasks:
       - task: test
 
   test:
-    desc: Run parser and transaction deduplication unit tests with coverage via Bun
+    desc: Run unit and DOM integration tests with coverage via Bun
     cmds:
-      - echo "Running unit tests via Bun..."
-      - bun test --coverage tests/parser.test.js
+      - echo "Running test suite via Bun..."
+      - bun test --coverage tests/
 
   zip:
     desc: Pack the extension into a distributable zip archive
