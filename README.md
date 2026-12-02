@@ -1,108 +1,74 @@
-# DataPrime 🛒 - Amazon Transaction & Spending Analyzer
+<p align="center">
+  <img src="icons/logo.png" alt="DataPrime logo" width="96" />
+</p>
 
-DataPrime is a zero-dependency Manifest V3 Chrome Extension that scrapes, itemizes, and visualizes your Amazon transaction history. It supports Amazon's modern infinite-scroll Payments experience (with legacy pagination fallback), runs a parallel same-site order itemization worker pool, and renders interactive analytics in a glassmorphic dashboard.
+<h1 align="center">DataPrime</h1>
 
----
+<p align="center">
+  <strong>See where your Amazon spending actually goes — right in Chrome, 100% locally.</strong>
+</p>
 
-## 🌟 Core Features
+Amazon makes it surprisingly hard to answer a simple question: _"What was that $47.82 charge on my card last Tuesday?"_ Bank statements just say `AMZN Mktp US`, split shipments show up as separate charges, and Whole Foods or digital orders live in different corners of your account.
 
-### 1. Dual-Mode Transaction Scraper & Parallel Itemizer
+**DataPrime** is a free, open-source Chrome extension that reads your Amazon payment history, pulls the itemized receipts for each order, and gives you a fast, searchable spending dashboard with CSV/JSON exports. Everything runs locally in your browser — no external servers, no accounts, and no tracking.
 
-- **Modern Infinite Scroll + Legacy Pagination**: Automatically detects Amazon's Next.js / React Native for Web infinite-scroll transaction container (`#cpefront-mpo-widget`) and incrementally loads and parses appended batches, while falling back cleanly to legacy Next/Previous page navigation where still active.
-- **Staggered Concurrency Worker Pool**: Runs a 5-worker parallel pool (`CONCURRENCY = 5`) inside `content-scripts/itemizer.js` to fetch order invoices same-site with local caching, accelerating itemization while staying well within rate-limit boundaries.
-- **Human-Like Jitter Delays**: Staggers worker startup and adds randomized delays (`1.2s–2.8s`) between receipt fetches to avoid bot-detection throttling.
-- **Real-Time In-Page HUD**: Renders a glassmorphic progress HUD console and dynamic tab title showing batch counts, matched transactions, and parallel worker progress.
+## What You Get
 
-### 2. Comprehensive Order Coverage
+- **Itemized receipts, not just totals** — Matches each card charge or refund to the actual items, quantities, prices, and sellers in that order.
+- **Works across all Amazon order types** — Regular orders, split shipments, refunds, Amazon Fresh / Whole Foods Market groceries, and digital subscriptions (`D01-` orders).
+- **Interactive spending dashboard** — Filter by date range, payment method, or amount; search by product name or order ID; view monthly and cumulative spending charts; toggle light/dark mode.
+- **One-click exports** — Export your transactions and itemized line items to **CSV** or **JSON** for budgeting apps like Lunch Money, YNAB, or spreadsheets.
+- **Fast on repeat runs** — Previously itemized orders are cached locally in Chrome so refreshing recent spending only fetches what's new.
+- **Try it without connecting your account** — Click **Seed Demo Data** in the popup to explore the dashboard with sample transactions first.
 
-- **Standard Physical Orders**: Parses order details, line-item titles, ASINs, quantities, prices, sellers, images, and full order/refund summaries (subtotal, shipping, tax, grand total, refund totals).
-- **Amazon Digital Orders & Subscriptions**: Parses `D01-` digital orders (Kindle, Prime Video, subscriptions), generating synthetic unique identifiers and preserving digital management links.
-- **Amazon Fresh & Whole Foods (UFF) Receipts**: Automatically detects grocery transactions and rewrites detail links to Amazon's receipt-friendly UFF invoice endpoint (`&page=itemmod`) for full itemization.
-- **Split-Shipments & Deduplication**: Assigns occurrence-suffixed stable IDs (`${orderId}-${dateISO}-${amount}-0`, `-1`, `-R` for refunds) so identical split-shipment charges are preserved without duplicating across runs.
+## Install in Chrome
 
-### 3. Reliability & Guardrails
+### Option 1: Download a Release (Easiest)
 
-- **Loop & Duplicate Protection**: Incremental DOM tracking on infinite scroll, disabled-control filtering, and page-hash loop protection on legacy pages.
-- **Auth & Session Recovery**: Verifies Amazon authentication before opening a background scrape tab, persists session state across service worker suspensions, and redirects automatically if Amazon routes to `/cpe/yourpayments/overview`.
-- **Promotional Ad Filtering**: Excludes `$0.00` co-branded credit card ads and Prime Video recommendations from itemized order lines.
+1. Download the latest `dataprime-extension.zip` from the [Releases](https://github.com/juftin/dataprime/releases) page and unzip it.
+2. Open Chrome and go to `chrome://extensions/`.
+3. Turn on **Developer mode** (top-right toggle).
+4. Click **Load unpacked** and select the unzipped folder.
 
-### 4. Interactive Glassmorphic Analytics Dashboard
+### Option 2: Load from Source
 
-- **Monthly Spend Trends**: Programmatic SVG monthly spend charts with cumulative overlays and interactive hover tooltips.
-- **Flexible Filtering & Search**: Quick presets (7 Days, 30 Days, 90 Days, 12 Months), custom date ranges, price/category filters, and full-text search across merchants, card suffixes, order IDs, and itemized product names.
-- **Light / Dark / System Theme**: Shared theme switcher across popup and dashboard with pre-paint theme loading.
-- **Safe CSV & JSON Exports**: Downloads transaction and itemized registries via transient Blob Object URLs to avoid URL truncation on `#` characters.
-
----
-
-## 📁 Project Structure
-
-```text
-dataprime/
-├── manifest.json                 # Manifest V3 extension configuration
-├── theme.js                      # Shared light/dark/system theme controller
-├── content.js                    # Main scrape loop & CommonJS test bridge
-├── content-scripts/              # Sequential content script modules
-│   ├── utils.js                  # Shared scrapingState & DOM/date helpers
-│   ├── hud.js                    # Real-time progress HUD & tab title updater
-│   ├── parser.js                 # Card parser, ScrollView & pagination finders
-│   └── itemizer.js               # Parallel order receipt fetcher & HTML parsers
-├── background.js                 # Service worker: auth, tab lifecycle & storage merge
-├── background/
-│   └── demo-data.js              # Synthetic spending log generator
-├── popup/                        # Toolbar popup UI & controls
-│   ├── popup.html
-│   ├── popup.css
-│   └── popup.js
-├── dashboard/                    # Interactive analytics dashboard
-│   ├── preload.js
-│   ├── results.html
-│   ├── results.css
-│   ├── results.js
-│   ├── charts.js
-│   └── exporters.js
-├── tests/                        # Bun unit & happy-dom HTML fixture integration tests
-│   ├── fixtures/                 # Sanitized Amazon HTML snapshots
-│   ├── helpers/dom-env.js        # happy-dom, Chrome API & timer mocks
-│   ├── parser.test.js
-│   ├── scraper-loop.test.js
-│   └── itemizer.test.js
-├── Taskfile.yaml                 # Dev, lint, test, and packaging automation
-└── AGENTS.md                     # Architecture specs, Amazon DOM guide & debugging playbook
+```bash
+git clone https://github.com/juftin/dataprime.git
 ```
 
-For full architectural specs, Amazon DOM/API internals, and the playbook for investigating Amazon HTML changes, see [`AGENTS.md`](AGENTS.md).
+Then open `chrome://extensions/`, enable **Developer mode**, click **Load unpacked**, and select the cloned `dataprime/` folder.
 
----
+## How to Use It
 
-## 🛠️ Development Workflow
+1. Make sure you're signed in to [Amazon](https://www.amazon.com/cpe/yourpayments/transactions).
+2. Click the **DataPrime** icon in your Chrome toolbar.
+3. Pick a date range (7 days, 30 days, 90 days, 12 months, or custom dates) and click **Analyze spending**.
+4. DataPrime opens a background tab to collect your transactions and fetch order details. Keep Chrome open while it runs — the tab closes automatically when finished.
+5. Your spending dashboard opens as soon as it's done.
 
-Development tasks are orchestrated with [go-task](https://taskfile.dev/) and [Bun](https://bun.sh/):
+## Privacy
 
-| Task                  | Command        | Purpose                                                                 |
-| :-------------------- | :------------- | :---------------------------------------------------------------------- |
-| **Install Dev Tools** | `task install` | Installs Prettier, ESLint, and commitlint dev dependencies via Bun.     |
-| **Auto-Format & Fix** | `task fix`     | Runs Prettier `--write` and ESLint `--fix`.                             |
-| **Lint & Validate**   | `task lint`    | Validates `manifest.json`, checks required files, Prettier, and ESLint. |
-| **Run Unit Tests**    | `task test`    | Runs Bun unit tests (`tests/parser.test.js`) with native coverage.      |
-| **Full Check**        | `task check`   | Runs `task lint` followed by `task test`.                               |
-| **Package Extension** | `task build`   | Compiles extension assets into `dataprime-extension.zip`.               |
+DataPrime has **no backend and makes no third-party network requests**.
 
----
+- It only talks to `amazon.com` using your active browser session.
+- All scraped transactions and itemized receipts stay in your browser's local storage (`chrome.storage.local`).
+- You can clear all stored data at any time from the dashboard.
 
-## 📥 Installation & Running Live
+## Local Development
 
-### 1. Load the Extension Unpacked
+The extension itself uses plain JavaScript, HTML, and CSS with zero runtime dependencies. Dev tooling (formatting, linting, and tests) uses [Bun](https://bun.sh/) and [go-task](https://taskfile.dev/).
 
-1. Open **Google Chrome** and navigate to `chrome://extensions/`.
-2. Enable **Developer mode** in the top-right corner.
-3. Click **Load unpacked** and select the `dataprime/` project root directory.
-   - _(After code changes, click **Reload** ↻ on DataPrime in `chrome://extensions/` and refresh any open Amazon tabs.)_
+```bash
+bun install      # install dev tools (Prettier, ESLint, happy-dom)
+task check       # validate manifest, lint, format check, and run all tests
+task fix         # auto-format with Prettier and fix ESLint issues
+task build       # package dataprime-extension.zip
+```
 
-### 2. Run a Spending Analysis
+After making code changes, click **Reload** (`↻`) on DataPrime in `chrome://extensions/` and refresh any open Amazon tab to pick them up.
 
-1. Ensure you are signed into Amazon (`https://www.amazon.com/cpe/yourpayments/transactions`).
-2. Click the **DataPrime** extension icon in your Chrome toolbar.
-3. Choose a timeframe preset (e.g. **7 Days**, **30 Days**, or custom dates) and click **Analyze spending**.
-4. DataPrime opens a background tab to scroll through your transactions and itemize orders in parallel.
-5. When complete, the interactive spending dashboard opens automatically.
+Want the deep dive on the extension architecture, Amazon's DOM quirks, or how to fix things when Amazon changes their HTML? See [`AGENTS.md`](AGENTS.md).
+
+## License
+
+[MIT](LICENSE)
