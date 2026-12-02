@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.name }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: build
+            task: build
+          - name: check - format
+            task: check:format
+            install: true
+          - name: check - lint
+            task: check:lint
+            install: true
+          - name: check - manifest
+            task: check:manifest
+            setup_uv: true
+          - name: test
+            task: test
+            install: true
+          - name: pre-commit
+            task: install
+            install: true
+            setup_uv: true
+    steps:
+      - name: Setup Bun
+        if: matrix.install || matrix.name == 'pre-commit'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: ${{ matrix.name }}
+        uses: juftin/actions/taskfile@v1
+        with:
+          task: ${{ matrix.task }}
+          checkout: true
+          install: ${{ matrix.install || false }}
+          setup-uv: ${{ matrix.setup_uv || false }}
+          fetch-depth: ${{ matrix.name == 'pre-commit' && '0' || '1' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run pre-commit (prek)
+        if: matrix.name == 'pre-commit'
+        uses: j178/prek-action@v1
+        with:
+          extra-args: ${{ github.event_name == 'pull_request' && format('--from-ref {0} --to-ref {1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || '--all-files' }}
+        env:
+          SKIP: test

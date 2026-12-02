@@ -1,13 +1,15 @@
-# See https://pre-commit.com for more information
-# See https://pre-commit.com/hooks.html for more hooks
+# yaml-language-server: $schema=https://schemastore.org/pre-commit-config.json
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.6.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-json
+      - id: check-merge-conflict
+      - id: mixed-line-ending
       - id: check-added-large-files
 
   - repo: https://github.com/python-jsonschema/check-jsonschema
@@ -24,7 +26,7 @@ repos:
       - id: prettier
         name: Prettier
         entry: bunx prettier --check
-        files: \.(js|css|html|json|md)$
+        files: \.(js|css|html|json|md|ya?ml)$
         language: system
       - id: eslint
         name: ESLint
@@ -33,8 +35,8 @@ repos:
         types: [file]
         language: system
       - id: test
-        name: Run Unit Tests
-        entry: bun test tests/parser.test.js
+        name: Run Test Suite
+        entry: bun test tests/
         language: system
         pass_filenames: false
         always_run: true

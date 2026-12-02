@@ -1,63 +1,146 @@
-# https://taskfile.dev
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
 
 version: "3"
 
 tasks:
+  ########################
+  # DEFAULT TASK
+  ########################
   default:
-    desc: List all available tasks
+    desc: List Available Tasks
     cmds:
-      - task --list-all
+      - task --list-all --sort alphanumeric
+    silent: true
 
+  ########################
+  # INSTALL AND DEPENDENCIES
+  ########################
   install:
-    desc: Install development dependencies via Bun
+    desc: Install Project + Dev Dependencies
     cmds:
-      - bun install
+      - task: pre-commit-install
+      - task: sync
+
+  ########################
+  # TESTING
+  ########################
+  test:
+    desc: Run Unit & DOM Integration Tests with Coverage
+    deps: [sync]
+    cmds:
+      - bun test --coverage tests/ {{.CLI_ARGS}}
+
+  ########################
+  # CODE QUALITY CHECKS
+  ########################
+  check:format:
+    desc: Code Quality Check - Formatting (Prettier)
+    cmds:
+      - task: fmt
+        vars:
+          CLI_ARGS: --check
+
+  check:lint:
+    desc: Code Quality Check - Linting (ESLint)
+    deps: [sync]
+    cmds:
+      - bunx eslint {{.CLI_ARGS | default "."}}
+
+  check:manifest:
+    desc: Validate manifest.json Syntax, Schema & Required Extension Files
+    cmds:
+      - python3 -m json.tool manifest.json > /dev/null
+      - test -f content.js
+      - test -f background.js
+      - test -f popup/popup.html
+      - test -f dashboard/results.html
+      - |
+        if command -v uvx >/dev/null 2>&1; then
+          uvx --from check-jsonschema check-jsonschema \
+            --schemafile https://json.schemastore.org/chrome-manifest.json \
+            manifest.json
+        elif command -v check-jsonschema >/dev/null 2>&1; then
+          check-jsonschema \
+            --schemafile https://json.schemastore.org/chrome-manifest.json \
+            manifest.json
+        fi
+
+  check:style:
+    desc: Code Quality Check - Formatting + Linting + Manifest
+    cmds:
+      - task: check:manifest
+      - task: check:format
+      - task: check:lint
 
   lint:
-    desc: Validate manifest syntax, code style (Prettier), and code quality (ESLint)
+    desc: Alias for check:style
     cmds:
-      - echo "Validating manifest.json syntax..."
-      - python3 -m json.tool manifest.json > /dev/null
-      - echo "Manifest JSON is valid!"
-      - echo "Checking files integrity..."
-      - test -f content.js && echo "✓ content.js exists"
-      - test -f background.js && echo "✓ background.js exists"
-      - test -f popup/popup.html && echo "✓ popup/popup.html exists"
-      - test -f dashboard/results.html && echo "✓ dashboard/results.html exists"
-      - echo "Running Prettier formatting check..."
-      - bunx prettier --check .
-      - echo "Running ESLint check..."
-      - bunx eslint .
-
-  fix:
-    desc: Auto-format styles and resolve minor linting issues
-    cmds:
-      - echo "Running Prettier formatting auto-write..."
-      - bunx prettier --write .
-      - echo "Running ESLint auto-fix..."
-      - bunx eslint --fix .
+      - task: check:style
 
   check:
-    desc: General static check (linting + unit tests)
+    desc: Full Static & Test Check (Style + Manifest + Tests)
     cmds:
-      - task: lint
+      - task: check:style
       - task: test
 
-  test:
-    desc: Run unit and DOM integration tests with coverage via Bun
+  ########################
+  # CODE QUALITY FIXES
+  ########################
+  fmt:
+    desc: Code Quality Auto-Fix - Formatting (Prettier)
+    deps: [sync]
     cmds:
-      - echo "Running test suite via Bun..."
-      - bun test --coverage tests/
+      - bunx prettier {{.CLI_ARGS | default "--write"}} .
 
-  zip:
-    desc: Pack the extension into a distributable zip archive
+  fix:
+    desc: Code Quality Auto-Fix - Formatting + Linting
+    deps: [sync]
     cmds:
-      - echo "Building extension package..."
+      - task: fmt
+      - bunx eslint --fix .
+
+  ########################
+  # BUILD AND PACKAGE
+  ########################
+  zip:
+    desc: Pack the Extension into dataprime-extension.zip
+    cmds:
       - rm -f dataprime-extension.zip
       - zip -r dataprime-extension.zip manifest.json content.js background.js content-scripts/ background/ icons/ popup/ dashboard/ -x "*.DS_Store" "*__pycache__*"
-      - echo "Extension packaged successfully as dataprime-extension.zip!"
 
   build:
-    desc: Build task (wraps zip packaging)
+    desc: Build Extension Package
     cmds:
       - task: zip
+
+  ########################
+  # INTERNAL TASKS
+  ########################
+  sync:
+    desc: Install Dev Dependencies via Bun
+    internal: true
+    cmds:
+      - |
+        if [ "{{.CI | default ""}}" = "true" ]; then
+          bun install --frozen-lockfile
+        else
+          bun install
+        fi
+    status:
+      - test -d node_modules
+
+  pre-commit-install:
+    desc: Install Pre-Commit Hooks Locally
+    internal: true
+    cmds:
+      - cmd: |
+          if [ "{{.CI | default ""}}" != "true" ]; then
+            if command -v prek >/dev/null 2>&1; then
+              prek install
+            elif command -v pre-commit >/dev/null 2>&1; then
+              pre-commit install --install-hooks
+            fi
+          fi
+        silent: true
+    status:
+      - test ! -f {{.ROOT_DIR}}/.pre-commit-config.yaml

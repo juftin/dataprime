@@ -15,7 +15,7 @@ module.exports = {
       "@semantic-release/exec",
       {
         prepareCmd:
-          "bun scripts/update-manifest-version.js ${nextRelease.version} && task build",
+          "bun scripts/update-manifest-version.js ${nextRelease.version} && bunx prettier --write manifest.json && task build",
       },
     ],
     [
