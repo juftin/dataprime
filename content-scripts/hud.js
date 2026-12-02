@@ -237,8 +237,8 @@ function updateHUDStatus(status, page, matches) {
       }
     }
   }
-  if (pageEl) pageEl.innerText = page;
-  if (matchesEl) matchesEl.innerText = matches;
+  if (pageEl) pageEl.innerText = String(page);
+  if (matchesEl) matchesEl.innerText = String(matches);
 
   // Update browser tab title dynamically
   updateTabTitle(status);

@@ -20,12 +20,14 @@ if (typeof module !== "undefined" && typeof module.exports !== "undefined") {
   var logToHUD = hud.logToHUD;
   var updateHUDStatus = hud.updateHUDStatus;
   var updateTabTitle = hud.updateTabTitle;
+  var getTransactionElements = parser.getTransactionElements;
   var scrapeCurrentPage = parser.scrapeCurrentPage;
   var parseTransactionElement = parser.parseTransactionElement;
   var parsePaymentMethod = parser.parsePaymentMethod;
   var isElementDisabled = parser.isElementDisabled;
   var findNextButton = parser.findNextButton;
   var findPreviousButton = parser.findPreviousButton;
+  var findScrollContainer = parser.findScrollContainer;
   var runItemizationInContentScript = itemizer.runItemizationInContentScript;
   var parseOrderSummary = itemizer.parseOrderSummary;
   var parseOrderDetailsHtmlRegexFallback =
@@ -221,9 +223,7 @@ if (
 async function waitForTransactions(maxWaitMs = 12000) {
   const startTime = Date.now();
   while (Date.now() - startTime < maxWaitMs) {
-    const elements = document.querySelectorAll(
-      '.apx-transactions-line-item-component-container, .apx-transactions-line-item, .apx-transaction-line-item, [id^="apx-transactions-line-item-"]',
-    );
+    const elements = getTransactionElements();
     if (elements.length > 0) {
       console.log(`Transactions rendered after ${Date.now() - startTime}ms`);
       return true;
@@ -250,9 +250,7 @@ async function pollForAjaxUpdate(previousFirstText) {
   while (Date.now() - startTime < 12000) {
     await sleep(500);
 
-    const newElements = document.querySelectorAll(
-      ".apx-transactions-line-item-component-container",
-    );
+    const newElements = getTransactionElements();
     if (newElements.length > 0) {
       const newFirstText = (newElements[0].innerText || "").trim();
 
@@ -283,58 +281,134 @@ async function pollForAjaxUpdate(previousFirstText) {
 }
 
 /**
+ * Scrolls the infinite-scroll container (and brings the last rendered card into view)
+ * to trigger Amazon's next batch fetch.
+ * @param {HTMLElement|null} scrollContainer - Vertical scroll container.
+ * @param {boolean} [nudge=false] - Slightly scroll up before scrolling to bottom to re-trigger onEndReached.
+ */
+function triggerInfiniteScroll(scrollContainer, nudge = false) {
+  if (scrollContainer) {
+    if (nudge && scrollContainer.scrollHeight > 100) {
+      scrollContainer.scrollTop = Math.max(
+        0,
+        scrollContainer.scrollHeight - 100,
+      );
+      scrollContainer.dispatchEvent(new Event("scroll", { bubbles: true }));
+    }
+    scrollContainer.scrollTop = scrollContainer.scrollHeight;
+    scrollContainer.dispatchEvent(new Event("scroll", { bubbles: true }));
+  }
+
+  const cards = getTransactionElements();
+  const lastCard = cards.length > 0 ? cards[cards.length - 1] : null;
+  if (lastCard && typeof lastCard.scrollIntoView === "function") {
+    lastCard.scrollIntoView({ block: "end" });
+  }
+}
+
+/**
+ * Polls for new transaction cards to be appended via infinite scroll.
+ * Only resolves true once new transaction elements actually appear in the DOM.
+ */
+async function pollForScrollUpdate(
+  prevCount,
+  scrollContainer,
+  maxWaitMs = 8000,
+) {
+  const startTime = Date.now();
+  let nudgeCount = 0;
+
+  while (Date.now() - startTime < maxWaitMs) {
+    await sleep(400);
+
+    const currentCount = getTransactionElements().length;
+    if (currentCount > prevCount) {
+      logToHUD(
+        `New transactions loaded! (Count: ${prevCount} -> ${currentCount})`,
+      );
+      return true;
+    }
+
+    const elapsed = Date.now() - startTime;
+    if (
+      (elapsed > 2500 && nudgeCount === 0) ||
+      (elapsed > 5000 && nudgeCount === 1)
+    ) {
+      nudgeCount++;
+      triggerInfiniteScroll(scrollContainer, true);
+    }
+  }
+
+  logToHUD("No new transactions loaded within timeout.");
+  return false;
+}
+
+/**
  * Main scraping loop that handles pagination via a while loop.
  */
 async function startScrapingLoop() {
   try {
     if (!scrapingState.active) return;
 
-    // Verify we are starting from the first page of transactions
+    // Wait for initial transaction list to render before checking pagination mode
+    await waitForTransactions();
+    if (!scrapingState.active) return;
+
+    // Verify we are starting from the top / first page of transactions
     if (scrapingState.pageCount === 0) {
-      let prevButton = findPreviousButton();
-      if (prevButton) {
-        logToHUD(
-          "Not on page 1. Navigating back to the first page of transactions...",
-        );
-        console.log(
-          "DataPrime Scraper: Previous Page button is active. Navigating back to page 1.",
-        );
-
-        // Click Previous until we reach page 1 (max 200 iterations to prevent infinite loop)
-        const MAX_BACK_NAV = 200;
-        for (let backNav = 0; backNav < MAX_BACK_NAV; backNav++) {
-          if (!scrapingState.active) return;
-
-          const firstElBefore = document.querySelector(
-            ".apx-transactions-line-item-component-container",
+      const initialScrollContainer = findScrollContainer();
+      if (initialScrollContainer) {
+        if (initialScrollContainer.scrollTop > 0) {
+          logToHUD("Resetting scroll position to top of transactions list...");
+          initialScrollContainer.scrollTop = 0;
+          await sleep(500);
+        }
+      } else {
+        let prevButton = findPreviousButton();
+        if (prevButton) {
+          logToHUD(
+            "Not on page 1. Navigating back to the first page of transactions...",
           );
-          const firstTextBefore = firstElBefore
-            ? (firstElBefore.innerText || "").trim()
-            : null;
+          console.log(
+            "DataPrime Scraper: Previous Page button is active. Navigating back to page 1.",
+          );
 
-          prevButton.click();
-          logToHUD(`Clicked Previous Page (${backNav + 1}/${MAX_BACK_NAV})...`);
+          // Click Previous until we reach page 1 (max 200 iterations to prevent infinite loop)
+          const MAX_BACK_NAV = 200;
+          for (let backNav = 0; backNav < MAX_BACK_NAV; backNav++) {
+            if (!scrapingState.active) return;
 
-          await pollForAjaxUpdate(firstTextBefore);
-          await sleep(800);
+            const firstElBefore = getTransactionElements()[0] || null;
+            const firstTextBefore = firstElBefore
+              ? (firstElBefore.innerText || "").trim()
+              : null;
 
-          prevButton = findPreviousButton();
-          if (!prevButton) {
-            logToHUD("Reached page 1. Beginning analysis.");
-            break;
-          }
-
-          if (backNav === MAX_BACK_NAV - 1) {
+            prevButton.click();
             logToHUD(
-              "Failed to reach page 1 after maximum navigation attempts.",
-              true,
+              `Clicked Previous Page (${backNav + 1}/${MAX_BACK_NAV})...`,
             );
-            notifyError(
-              "Could not navigate to the first page of your transactions. Please manually navigate to Page 1 and try again.",
-            );
-            scrapingState.active = false;
-            await clearSessionState();
-            return;
+
+            await pollForAjaxUpdate(firstTextBefore);
+            await sleep(800);
+
+            prevButton = findPreviousButton();
+            if (!prevButton) {
+              logToHUD("Reached page 1. Beginning analysis.");
+              break;
+            }
+
+            if (backNav === MAX_BACK_NAV - 1) {
+              logToHUD(
+                "Failed to reach page 1 after maximum navigation attempts.",
+                true,
+              );
+              notifyError(
+                "Could not navigate to the first page of your transactions. Please manually navigate to Page 1 and try again.",
+              );
+              scrapingState.active = false;
+              await clearSessionState();
+              return;
+            }
           }
         }
       }
@@ -342,6 +416,8 @@ async function startScrapingLoop() {
 
     const MAX_EMPTY_PAGES = 3;
     const MAX_TOTAL_PAGES = 200;
+    let processedDomCount = 0;
+    let lastProcessedElement = null;
 
     while (scrapingState.active) {
       scrapingState.pageCount++;
@@ -361,49 +437,78 @@ async function startScrapingLoop() {
         break;
       }
       notifyProgress(
-        `Analyzing transactions on page ${scrapingState.pageCount} (loading list)...`,
+        `Analyzing transactions batch ${scrapingState.pageCount} (loading list)...`,
       );
 
       await waitForTransactions();
 
-      const pageTransactions = scrapeCurrentPage();
+      const domElements = getTransactionElements();
+      const isIncrementalAppend =
+        processedDomCount > 0 &&
+        domElements.length > processedDomCount &&
+        domElements[processedDomCount - 1] === lastProcessedElement;
+
+      if (
+        processedDomCount > 0 &&
+        domElements.length === processedDomCount &&
+        domElements[processedDomCount - 1] === lastProcessedElement
+      ) {
+        logToHUD(
+          "No new transactions appended to DOM. Finishing transaction scrape.",
+        );
+        break;
+      }
+
+      const pageTransactions = isIncrementalAppend
+        ? scrapeCurrentPage(domElements.slice(processedDomCount))
+        : scrapeCurrentPage(domElements.length > 0 ? domElements : null);
+
+      if (domElements.length > 0) {
+        processedDomCount = domElements.length;
+        lastProcessedElement = domElements[domElements.length - 1];
+      }
+
       console.log(
-        `Scraped ${pageTransactions.length} transactions on page ${scrapingState.pageCount}`,
+        `Scraped ${pageTransactions.length} transactions on batch ${scrapingState.pageCount} (incremental=${isIncrementalAppend}, domTotal=${domElements.length})`,
       );
 
       if (pageTransactions.length > 0) {
         const dates = pageTransactions.map((t) => t.date);
         console.log(
-          `DataPrime: Page ${scrapingState.pageCount} — ${pageTransactions.length} txns, dates: ${dates[0]} to ${dates[dates.length - 1]}`,
+          `DataPrime: Batch ${scrapingState.pageCount} — ${pageTransactions.length} txns, dates: ${dates[0]} to ${dates[dates.length - 1]}`,
         );
       }
       console.log(
         `DataPrime: Filter range — startDate=${safeISO(scrapingState.startDate)}, endDate=${safeISO(scrapingState.endDate)}`,
       );
 
-      const currentPageBaseKeys = pageTransactions.map((t) => t.baseKey);
-      const isPageIdentical =
-        currentPageBaseKeys.length > 0 &&
-        scrapingState.lastPageTransactionBaseKeys &&
-        currentPageBaseKeys.length ===
-          scrapingState.lastPageTransactionBaseKeys.length &&
-        currentPageBaseKeys.every(
-          (key, idx) => key === scrapingState.lastPageTransactionBaseKeys[idx],
-        );
+      if (!isIncrementalAppend) {
+        const currentPageBaseKeys = pageTransactions.map((t) => t.baseKey);
+        const isPageIdentical =
+          currentPageBaseKeys.length > 0 &&
+          scrapingState.lastPageTransactionBaseKeys &&
+          currentPageBaseKeys.length ===
+            scrapingState.lastPageTransactionBaseKeys.length &&
+          currentPageBaseKeys.every(
+            (key, idx) =>
+              key === scrapingState.lastPageTransactionBaseKeys[idx],
+          );
 
-      if (isPageIdentical) {
-        logToHUD(
-          "Loop Protection: Detected duplicate page transactions (navigation did not occur). Finishing list scrape.",
-        );
-        console.log(
-          "Duplicate page transactions detected. Stopping to prevent infinite loop.",
-        );
-        break;
+        if (isPageIdentical) {
+          logToHUD(
+            "Loop Protection: Detected duplicate page transactions (navigation did not occur). Finishing list scrape.",
+          );
+          console.log(
+            "Duplicate page transactions detected. Stopping to prevent infinite loop.",
+          );
+          break;
+        }
+        scrapingState.lastPageTransactionBaseKeys = currentPageBaseKeys;
       }
-      scrapingState.lastPageTransactionBaseKeys = currentPageBaseKeys;
 
       let outOfRangeStartReached = false;
       let transactionsAddedThisPage = 0;
+      let skippedNewerCount = 0;
 
       const filterStart = scrapingState.startDate
         ? new Date(scrapingState.startDate)
@@ -428,6 +533,7 @@ async function startScrapingLoop() {
         const txTime = txDate.getTime();
 
         if (filterEndTs && txTime > filterEndTs) {
+          skippedNewerCount++;
           console.log(
             `DataPrime: SKIP tx ${tx.date} — newer than endDate (${safeISO(txDate)} > ${safeISO(filterEnd)})`,
           );
@@ -458,15 +564,20 @@ async function startScrapingLoop() {
           },
         ).length;
 
-        // It is a duplicate if we have already scraped at least this many occurrences of this transaction
-        const isDuplicate = currentOccurrenceCount <= scrapedOccurrenceCount;
+        // Incremental infinite-scroll batches contain strictly new DOM nodes, so never drop them as duplicates
+        const isDuplicate =
+          !isIncrementalAppend &&
+          currentOccurrenceCount <= scrapedOccurrenceCount;
 
         if (!isDuplicate) {
           // Adjust ID occurrence suffix to match its stable index in scrapedTransactions
           const isRefund = tx.paymentAmount < 0;
+          const baseKeyCount = scrapingState.scrapedTransactions.filter(
+            (t) => t.baseKey === tx.baseKey && t.paymentAmount < 0 === isRefund,
+          ).length;
           tx.id = isRefund
-            ? `${tx.baseKey}-${scrapedOccurrenceCount}-R`
-            : `${tx.baseKey}-${scrapedOccurrenceCount}`;
+            ? `${tx.baseKey}-${baseKeyCount}-R`
+            : `${tx.baseKey}-${baseKeyCount}`;
 
           scrapingState.scrapedTransactions.push(tx);
           transactionsAddedThisPage++;
@@ -483,7 +594,7 @@ async function startScrapingLoop() {
       }
 
       console.log(
-        `DataPrime: Page result — added=${transactionsAddedThisPage}, outOfRange=${outOfRangeStartReached}, total=${scrapingState.scrapedTransactions.length}`,
+        `DataPrime: Batch result — added=${transactionsAddedThisPage}, skippedNewer=${skippedNewerCount}, outOfRange=${outOfRangeStartReached}, total=${scrapingState.scrapedTransactions.length}`,
       );
 
       notifyProgress(
@@ -498,14 +609,14 @@ async function startScrapingLoop() {
         break;
       }
 
-      if (transactionsAddedThisPage === 0) {
+      if (transactionsAddedThisPage === 0 && skippedNewerCount === 0) {
         scrapingState.consecutiveEmptyPages++;
         logToHUD(
-          `No new transactions added on page ${scrapingState.pageCount}. Consecutive dry pages: ${scrapingState.consecutiveEmptyPages}/${MAX_EMPTY_PAGES}`,
+          `No new transactions added on batch ${scrapingState.pageCount}. Consecutive dry batches: ${scrapingState.consecutiveEmptyPages}/${MAX_EMPTY_PAGES}`,
         );
         if (scrapingState.consecutiveEmptyPages >= MAX_EMPTY_PAGES) {
           logToHUD(
-            `Stopping: ${MAX_EMPTY_PAGES} consecutive pages yielded no new matching transactions.`,
+            `Stopping: ${MAX_EMPTY_PAGES} consecutive batches yielded no new matching transactions.`,
           );
           break;
         }
@@ -513,38 +624,70 @@ async function startScrapingLoop() {
         scrapingState.consecutiveEmptyPages = 0;
       }
 
-      const nextButton = findNextButton();
-      if (!nextButton) {
-        logToHUD("No Next button found. Finishing list scrape.");
+      const scrollContainer = findScrollContainer();
+      const nextButton = scrollContainer ? null : findNextButton();
+
+      if (!scrollContainer && !nextButton) {
+        logToHUD(
+          "No Next button or scroll container found. Finishing list scrape.",
+        );
         break;
       }
 
-      logToHUD("Next Page button found. Preparing navigation...");
       await saveSessionState();
 
-      const currentFirstText =
-        pageTransactions.length > 0 && pageTransactions[0].elementText
-          ? pageTransactions[0].elementText.trim()
-          : null;
-
-      logToHUD(
-        `Triggering click on element <${nextButton.tagName.toLowerCase()}> with name: "${nextButton.name || nextButton.innerText || "none"}"`,
-      );
-      nextButton.click();
-
-      logToHUD("Waiting to detect AJAX in-place DOM updates or page load...");
-      const ajaxDetected = await pollForAjaxUpdate(currentFirstText);
-
-      if (ajaxDetected && scrapingState.active) {
+      if (scrollContainer) {
         logToHUD(
-          "Throttling execution for 1.5s to ensure full page rendering and avoid anti-bot flags...",
+          "Infinite scroll container detected. Scrolling to load more transactions...",
         );
-        await sleep(1500);
-      } else {
+        const prevCount = domElements.length;
+
+        triggerInfiniteScroll(scrollContainer);
+
+        logToHUD("Waiting for more transactions to load...");
+        const moreLoaded = await pollForScrollUpdate(
+          prevCount,
+          scrollContainer,
+        );
+
+        if (moreLoaded && scrapingState.active) {
+          logToHUD(
+            "Throttling execution for 1.0s to let batch settle and avoid anti-bot flags...",
+          );
+          await sleep(1000);
+        } else {
+          logToHUD(
+            "No additional transactions loaded via scroll. Reached end of transaction history.",
+          );
+          break;
+        }
+      } else if (nextButton) {
+        logToHUD("Next Page button found. Preparing navigation...");
+
+        const currentFirstText =
+          pageTransactions.length > 0 && pageTransactions[0].elementText
+            ? pageTransactions[0].elementText.trim()
+            : null;
+
         logToHUD(
-          "No AJAX DOM update detected within 12s. Awaiting full-page navigation/reload...",
+          `Triggering click on element <${nextButton.tagName.toLowerCase()}> with name: "${nextButton.name || nextButton.innerText || "none"}"`,
         );
-        return;
+        nextButton.click();
+
+        logToHUD("Waiting to detect AJAX in-place DOM updates or page load...");
+        const ajaxDetected = await pollForAjaxUpdate(currentFirstText);
+
+        if (ajaxDetected && scrapingState.active) {
+          logToHUD(
+            "Throttling execution for 1.5s to ensure full page rendering and avoid anti-bot flags...",
+          );
+          await sleep(1500);
+        } else {
+          logToHUD(
+            "No AJAX DOM update detected within 12s. Awaiting full-page navigation/reload...",
+          );
+          return;
+        }
       }
     }
 
@@ -641,15 +784,35 @@ async function concludeScrape() {
 
 // Exports for Node/Bun testing compatibility
 if (typeof module !== "undefined" && typeof module.exports !== "undefined") {
+  // Mirror Chrome's shared content-script isolated world so cross-file helpers
+  // (e.g. itemizer.js -> clearSessionState / concludeScrape) resolve cleanly in tests.
+  Object.assign(globalThis, {
+    saveSessionState,
+    clearSessionState,
+    notifyProgress,
+    notifyError,
+    finishScraping,
+    concludeScrape,
+  });
+
   module.exports = {
     scrapingState,
+    getTransactionElements,
+    scrapeCurrentPage,
     parseTransactionElement,
+    parseOrderDetailsHtml: globalThis.parseOrderDetailsHtml,
     parseOrderDetailsHtmlRegexFallback,
     parsePaymentMethod,
     isElementDisabled,
     isElementVisible,
     findPreviousButton,
     findNextButton,
+    findScrollContainer,
+    triggerInfiniteScroll,
+    pollForScrollUpdate,
+    startScrapingLoop,
+    handleStartScrape,
+    runItemizationInContentScript,
     parseOrderSummary,
     updateTabTitle,
   };

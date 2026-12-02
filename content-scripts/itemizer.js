@@ -429,13 +429,23 @@ function parseOrderDetailsHtml(html, orderId) {
         }
 
         let quantity = 1;
-        const qtyMatch =
-          text.match(/Qty:\s*(\d+)/i) ||
-          text.match(/Quantity:\s*(\d+)/i) ||
-          text.match(/yohtmlc-item-quantity[^>]*>\s*(\d+)/i) ||
-          text.match(/\b(\d+)\s+of\b/i);
-        if (qtyMatch) {
-          quantity = parseInt(qtyMatch[1]);
+        const qtyEl = block.querySelector(
+          ".item-view-qty, .yohtmlc-item-quantity",
+        );
+        const qtyElNum = qtyEl
+          ? parseInt((qtyEl.innerText || "").replace(/[^\d]/g, ""), 10)
+          : NaN;
+        if (!isNaN(qtyElNum) && qtyElNum > 0) {
+          quantity = qtyElNum;
+        } else {
+          const qtyMatch =
+            text.match(/Qty:\s*(\d+)/i) ||
+            text.match(/Quantity:\s*(\d+)/i) ||
+            text.match(/yohtmlc-item-quantity[^>]*>\s*(\d+)/i) ||
+            text.match(/\b(\d+)\s+of\b/i);
+          if (qtyMatch) {
+            quantity = parseInt(qtyMatch[1], 10);
+          }
         }
 
         let seller = "Amazon.com";

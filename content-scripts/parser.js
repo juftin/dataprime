@@ -2,23 +2,49 @@
  * DataPrime Content Scraper - DOM Parser & Pagination Helpers
  */
 
+const TRANSACTION_CARD_SELECTOR =
+  '[data-testid="transaction-link"], .apx-transactions-line-item-component-container, .apx-transactions-line-item, .apx-transaction-line-item, [id^="apx-transactions-line-item-"]';
+
 /**
- * Scrapes all transactions listed on the current page.
+ * Queries the primary transaction card elements currently rendered in the DOM.
+ * @returns {Array<HTMLElement>}
+ */
+function getTransactionElements() {
+  return Array.from(document.querySelectorAll(TRANSACTION_CARD_SELECTOR));
+}
+
+/**
+ * Scrapes all transactions listed on the current page (or a provided slice of elements).
+ * @param {Array<HTMLElement>|null} [elementsOverride=null] - Optional subset of card elements to parse.
  * @returns {Array<Object>}
  */
-function scrapeCurrentPage() {
+function scrapeCurrentPage(elementsOverride = null) {
   const transactions = [];
 
-  // Selector 1: Standard Amazon Pay / Payments containers
+  if (Array.isArray(elementsOverride)) {
+    elementsOverride.forEach((el, index) => {
+      try {
+        const parsed = parseTransactionElement(el, index);
+        if (parsed) {
+          transactions.push(parsed);
+        }
+      } catch (e) {
+        console.warn("Failed parsing transaction card", el, e);
+      }
+    });
+    return transactions;
+  }
+
+  // Selector 1: Standard Amazon Pay / Payments containers & Next.js transaction cards
   // Look for transactions lists (usually structured in cards or tables)
-  let elements = document.querySelectorAll(
-    '.apx-transactions-line-item-component-container, .apx-transactions-line-item, .apx-transaction-line-item, [id^="apx-transactions-line-item-"]',
-  );
+  let elements = getTransactionElements();
 
   // Selector 2: Fallback to common transaction layouts inside widgets
   if (elements.length === 0) {
-    elements = document.querySelectorAll(
-      '.a-box.a-spacing-base, tr.apx-transaction-details, div[id*="transaction"]',
+    elements = Array.from(
+      document.querySelectorAll(
+        '.a-box.a-spacing-base, tr.apx-transaction-details, div[id*="transaction"]',
+      ),
     );
   }
 
@@ -61,7 +87,7 @@ function parseTransactionElement(el, _index) {
   // Look for elements with specific date classes or formats
   let dateText = "";
   const dateEl = el.querySelector(
-    '.apx-transaction-date, [class*="transaction-date"], .a-color-secondary',
+    '.apx-transaction-date, [class*="transaction-date"], .a-color-secondary, [data-testid="transaction-date"]',
   );
   if (dateEl) {
     dateText = dateEl.innerText.trim();
@@ -185,15 +211,33 @@ function parseTransactionElement(el, _index) {
       );
     });
 
-    const merchantLine =
-      cleanLines.find(
-        (l) =>
-          l.includes("Amazon") ||
-          l.includes("AMZN") ||
-          l.includes("Mktp") ||
-          l.includes("Tips") ||
-          l.includes("Services"),
-      ) || "";
+    // Extract merchant name:
+    // 1. Modern React Native Web layout uses a middle-dot ("·") separator between date and merchant
+    //    (either on its own line due to flex spacer divs, or inline like "Nov 08, 2026·Amazon.com").
+    // 2. Fallback to known Amazon merchant keywords in legacy card layouts.
+    let merchantLine = "";
+    const standaloneDotIdx = cleanLines.indexOf("·");
+    if (standaloneDotIdx !== -1 && cleanLines[standaloneDotIdx + 1]) {
+      merchantLine = cleanLines[standaloneDotIdx + 1];
+    } else {
+      const inlineDotLine = cleanLines.find((l) => l.includes("·"));
+      if (inlineDotLine) {
+        merchantLine = inlineDotLine.split("·").pop().trim();
+      }
+    }
+
+    if (!merchantLine) {
+      merchantLine =
+        cleanLines.find(
+          (l) =>
+            l.includes("Amazon") ||
+            l.includes("AMZN") ||
+            l.includes("Mktp") ||
+            l.includes("Tips") ||
+            l.includes("Services"),
+        ) || "";
+    }
+
     const orderLine = cleanLines.find((l) => l.includes("Order")) || "";
 
     if (merchantLine && orderLine) {
@@ -201,11 +245,15 @@ function parseTransactionElement(el, _index) {
     } else if (orderLine) {
       description = orderLine;
     } else {
-      description =
+      let fallbackLine =
         cleanLines.find((l) => l.includes("Payment") || l.includes("Refund")) ||
         cleanLines[0] ||
         lines[0] ||
         "Amazon Transaction";
+      if (fallbackLine.includes("·")) {
+        fallbackLine = fallbackLine.split("·").pop().trim();
+      }
+      description = fallbackLine;
     }
   }
 
@@ -214,7 +262,10 @@ function parseTransactionElement(el, _index) {
     amountText.includes("+") ||
     (description.toLowerCase().includes("refund") &&
       !description.toLowerCase().includes("return or refund") &&
-      !description.toLowerCase().includes("return window"));
+      !description.toLowerCase().includes("return window")) ||
+    (fullText.toLowerCase().includes("refund") &&
+      !fullText.toLowerCase().includes("return or refund") &&
+      !fullText.toLowerCase().includes("return window"));
 
   let numericAmount = parseFloat(amountText.replace(/[^\d.]/g, ""));
   if (isRefund) {
@@ -314,6 +365,15 @@ function parseTransactionElement(el, _index) {
     ? `${baseKey}-${occurrenceIndex}-R`
     : `${baseKey}-${occurrenceIndex}`;
 
+  const methodEl = el.querySelector
+    ? el.querySelector(
+        '[data-testid="method-details-text-wrapper"], .apx-transaction-payment-method, [class*="payment-method"]',
+      )
+    : null;
+  const paymentMethodText = methodEl
+    ? (methodEl.innerText || "").replace(/\s+/g, " ").trim()
+    : fullText;
+
   return {
     id,
     baseKey,
@@ -322,7 +382,7 @@ function parseTransactionElement(el, _index) {
     description: description.replace(/\s+/g, " "),
     orderId,
     orderDetailsUrl,
-    paymentMethod: parsePaymentMethod(fullText),
+    paymentMethod: parsePaymentMethod(paymentMethodText),
     elementText: fullText,
   };
 }
@@ -384,8 +444,19 @@ function scrapeHeuristicFallback() {
 function parsePaymentMethod(text) {
   const t = text.toLowerCase();
 
-  // Extract 4 digits
-  const cardMatch = text.match(/(?:\*+|\b)(\d{4})\b/);
+  // Extract 4 digits specifically associated with payment methods:
+  // 1. Explicit masked bullets/asterisks like ••••4242, •••• 4242, or ****4242 (including newline spacers)
+  // 2. "ending in 1234"
+  // 3. Card brand followed closely by digits e.g. "Visa 1234"
+  // 4. Any 4-digit sequence as fallback
+  const cardMatch =
+    text.match(/[•*]+\s*(\d{4})\b/) ||
+    text.match(/(?:ending in|ending with|ending)\s*(\d{4})\b/i) ||
+    text.match(
+      /(?:visa|mastercard|mc|amex|discover|card)[^\d]{1,20}(\d{4})\b/i,
+    ) ||
+    text.match(/(?:\*+|\b)(\d{4})\b/);
+
   const cardSuffix = cardMatch ? ` (*${cardMatch[1]})` : "";
 
   if (t.includes("visa")) {
@@ -611,9 +682,101 @@ function findPreviousButton() {
   return null;
 }
 
+/**
+ * Checks whether an element is an unrelated tablist scroll container (e.g. header tabs).
+ * @param {HTMLElement} el - Candidate element.
+ * @returns {boolean}
+ */
+function isTablistContainer(el) {
+  if (!el || typeof el.getAttribute !== "function") return false;
+  return (
+    el.getAttribute("role") === "tablist" ||
+    el.getAttribute("data-testid") === "tablist"
+  );
+}
+
+/**
+ * Finds the infinite scroll container in modern Amazon Payments Next.js/React Native Web layout.
+ * Prioritizes walking up from a rendered transaction card so we never accidentally match
+ * unrelated horizontal scroll views (such as the top payments tablist).
+ * @returns {HTMLElement|null}
+ */
+function findScrollContainer() {
+  // Strategy 1: Walk up from an actual transaction card to find its enclosing vertical ScrollView.
+  const firstTx = document.querySelector(
+    '[data-testid="transaction-link"], .apx-transactions-line-item-component-container',
+  );
+  if (firstTx) {
+    let curr = firstTx.parentElement;
+    while (
+      curr &&
+      curr !== document.body &&
+      curr !== document.documentElement
+    ) {
+      if (!isTablistContainer(curr)) {
+        const hasVerticalScrollClass =
+          curr.classList &&
+          (curr.classList.contains("r-1rnoaur") ||
+            curr.classList.contains("r-11yh6sk"));
+        const hasTouchScrollClass =
+          curr.classList && curr.classList.contains("r-150rngu");
+
+        if (
+          typeof window !== "undefined" &&
+          typeof window.getComputedStyle === "function"
+        ) {
+          const overflowY = window.getComputedStyle(curr).overflowY;
+          if (
+            (overflowY === "auto" || overflowY === "scroll") &&
+            (curr.scrollHeight > curr.clientHeight || hasVerticalScrollClass)
+          ) {
+            return curr;
+          }
+        }
+
+        if (
+          hasVerticalScrollClass ||
+          (hasTouchScrollClass && curr.scrollHeight > curr.clientHeight)
+        ) {
+          return curr;
+        }
+      }
+      curr = curr.parentElement;
+    }
+  }
+
+  // Strategy 2: Scoped fallback inside #cpefront-mpo-widget (never match unscoped header #__next).
+  const scopedSelectors = [
+    "#cpefront-mpo-widget div.r-1rnoaur",
+    "#cpefront-mpo-widget div.r-11yh6sk",
+    "#cpefront-mpo-widget div.r-150rngu",
+    "#__next div.r-1rnoaur",
+    "#__next div.r-11yh6sk",
+  ];
+  for (const sel of scopedSelectors) {
+    const candidates =
+      typeof document.querySelectorAll === "function"
+        ? Array.from(document.querySelectorAll(sel))
+        : [document.querySelector(sel)].filter(Boolean);
+    for (const candidate of candidates) {
+      if (
+        candidate &&
+        !isTablistContainer(candidate) &&
+        isElementVisible(candidate)
+      ) {
+        return candidate;
+      }
+    }
+  }
+
+  return null;
+}
+
 // Exports for Node/Bun testing compatibility
 if (typeof module !== "undefined" && typeof module.exports !== "undefined") {
   module.exports = {
+    TRANSACTION_CARD_SELECTOR,
+    getTransactionElements,
     scrapeCurrentPage,
     parseTransactionElement,
     scrapeHeuristicFallback,
@@ -621,5 +784,6 @@ if (typeof module !== "undefined" && typeof module.exports !== "undefined") {
     isElementDisabled,
     findNextButton,
     findPreviousButton,
+    findScrollContainer,
   };
 }
