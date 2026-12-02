@@ -86,14 +86,18 @@ function mountHtml(
   globalThis.NodeFilter = win.NodeFilter;
   globalThis.HTMLElement = win.HTMLElement;
 
-  // Reset cached HUD nodes so a previous test's DOM never leaks into this window
-  globalThis.hudElement = null;
-  globalThis.hudConsole = null;
+  // Reset cached HUD nodes inside hud.js so a previous test's DOM never leaks into this window
+  if (typeof globalThis.removeHUD === "function") {
+    globalThis.removeHUD();
+  }
 
   return {
     window: win,
     document: win.document,
     cleanup() {
+      if (typeof globalThis.removeHUD === "function") {
+        globalThis.removeHUD();
+      }
       win.close();
       for (const [key, val] of Object.entries(prevGlobals)) {
         if (val === undefined) {
@@ -102,8 +106,6 @@ function mountHtml(
           globalThis[key] = val;
         }
       }
-      globalThis.hudElement = null;
-      globalThis.hudConsole = null;
     },
   };
 }
